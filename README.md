@@ -40,7 +40,7 @@ Instala Python, FFmpeg (si faltan), las dependencias y el modelo de Whisper.
 .\recorta.bat limpiar --publicados --descartados
 ```
 
-Opciones de `procesar`: `--clips` (3), `--duracion` 20/30/45/60, `--desde`/`--hasta`
+Opciones de `procesar`: `--clips` (3), `--duracion` 8/15/20/30/45/60, `--desde`/`--hasta`
 (tramo a analizar), `--campana`, `--idioma es`, `--ollama MODELO` (gancho con un LLM local
 de Ollama), `--sin-gancho`, `--gancho-seg 4` (el gancho se ve solo los primeros segundos),
 `--sin-chat`.

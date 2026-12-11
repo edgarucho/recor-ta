@@ -24,7 +24,7 @@ def main(argv=None):
     p = sp.add_parser("procesar", help="Sacar clips de un directo o archivo")
     p.add_argument("entrada")
     p.add_argument("--clips", type=int, default=3)
-    p.add_argument("--duracion", type=int, default=30, choices=[20, 30, 45, 60])
+    p.add_argument("--duracion", type=int, default=30, choices=[8, 15, 20, 30, 45, 60])
     p.add_argument("--desde", help="Inicio del tramo a analizar (ej. 1:30:00)")
     p.add_argument("--hasta", help="Fin del tramo a analizar")
     p.add_argument("--campana", default="", help="Nombre de la campaña (etiqueta)")
