@@ -27,5 +27,12 @@ if (-not (Test-Path ".venv")) {
 Write-Host "Descargando el modelo de Whisper large-v3 (una sola vez)..."
 & .\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('large-v3', device='cpu', compute_type='int8')"
 
+Write-Host "Configurando el panel para que arranque con Windows..."
+$startup = [Environment]::GetFolderPath("Startup")
+$bat = Join-Path $PSScriptRoot "iniciar-panel.bat"
+$vbs = "CreateObject(""WScript.Shell"").Run """"""$bat"""""", 0, False"
+Set-Content -Path (Join-Path $startup "RECOR-TA panel.vbs") -Value $vbs -Encoding ASCII
+Start-Process wscript.exe -ArgumentList "`"$(Join-Path $startup 'RECOR-TA panel.vbs')`""
+
 Write-Host ""
-Write-Host "RECOR-TA instalado. Prueba:  .\recorta.bat panel"
+Write-Host "RECOR-TA instalado. Panel: http://127.0.0.1:8765"

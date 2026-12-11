@@ -6,7 +6,16 @@ from pathlib import Path
 
 
 def log(msg: str) -> None:
+    import os
+    import time
     print(f"[RECOR-TA] {msg}", flush=True)
+    try:
+        d = Path(os.environ.get("RECORTA_HOME", Path.home() / "RECOR-TA"))
+        d.mkdir(parents=True, exist_ok=True)
+        with open(d / "registro.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except OSError:
+        pass
 
 
 def run(cmd, cwd=None, check=True):

@@ -7,6 +7,32 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import almacen, render
 
+TRABAJOS = {}  # id -> {estado, entrada, clips, error, inicio}
+_tlock = threading.Lock()
+
+
+def _lanzar(datos: dict) -> str:
+    import time
+    from . import proceso
+    tid = time.strftime("%H%M%S")
+    with _tlock:
+        TRABAJOS[tid] = {"estado": "procesando", "entrada": datos["entrada"], "clips": [],
+                         "error": "", "inicio": time.strftime("%Y-%m-%d %H:%M")}
+
+    def correr():
+        try:
+            ids = proceso.procesar(
+                datos["entrada"], int(datos.get("clips", 3)), int(datos.get("duracion", 30)),
+                datos.get("desde") or None, datos.get("hasta") or None,
+                datos.get("campana", ""), idioma=datos.get("idioma") or None,
+                ollama=datos.get("ollama") or None)
+            TRABAJOS[tid].update(estado="listo", clips=ids)
+        except Exception as e:
+            TRABAJOS[tid].update(estado="error", error=str(e)[-500:])
+
+    threading.Thread(target=correr, daemon=True).start()
+    return tid
+
 HTML = r"""<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RECOR-TA</title><style>
@@ -25,6 +51,15 @@ button.ok{background:var(--ink);color:var(--paper)}button.no{background:#f1d9cf}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media(max-width:900px){main{grid-template-columns:1fr}}
 </style></head><body><header><h1>RECOR<b>-</b>TA</h1><span id="s"></span></header>
+<form id="f" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 24px;border-bottom:1px solid var(--line)">
+<input name="entrada" placeholder="Link del directo o ruta del video" style="flex:3;min-width:260px" aria-label="Entrada">
+<input name="campana" placeholder="Campaña" style="flex:1;min-width:120px" aria-label="Campaña">
+<input name="clips" type="number" value="3" min="1" max="10" style="width:70px" aria-label="Clips">
+<select name="duracion" aria-label="Duración"><option>8</option><option>15</option><option>20</option><option selected>30</option><option>45</option><option>60</option></select>
+<input name="desde" placeholder="Desde 0:00:00" style="width:120px" aria-label="Desde">
+<input name="hasta" placeholder="Hasta" style="width:100px" aria-label="Hasta">
+<button class="ok" id="go">Procesar</button></form>
+<div id="trab" style="padding:6px 24px;font-size:13px"></div>
 <main><section><h2>Por revisar <span class="n" id="n-revisar"></span></h2><div id="revisar"></div></section>
 <section><h2>Aprobados <span class="n" id="n-aprobado"></span></h2><div id="aprobado"></div></section>
 <section><h2>Descartados <span class="n" id="n-descartado"></span></h2><div id="descartado"></div></section></main>
@@ -51,7 +86,13 @@ async function est(id,e){await post(`/api/clips/${id}/estado`,{estado:e});carga(
 async function gancho(id){document.getElementById("s").textContent="Renderizando…";
  await post(`/api/clips/${id}/gancho`,{gancho:document.getElementById("g-"+id).value});
  document.getElementById("s").textContent="";carga();}
-carga();
+document.getElementById("f").onsubmit=async ev=>{ev.preventDefault();
+ const d=Object.fromEntries(new FormData(ev.target));await post("/api/procesar",d);ev.target.entrada.value="";trab();};
+async function trab(){const t=await (await fetch("/api/trabajos")).json();
+ document.getElementById("trab").innerHTML=Object.entries(t).reverse().map(([k,v])=>
+ `<div>Trabajo ${esc(k)}: <b>${esc(v.estado)}</b> · ${esc(v.entrada)} ${v.error?"· "+esc(v.error):""} ${v.clips.length?"· "+v.clips.length+" clips":""}</div>`).join("");
+ if(Object.values(t).some(v=>v.estado==="procesando"))setTimeout(()=>{trab();carga();},5000);}
+carga();trab();
 </script></body></html>"""
 
 
@@ -75,6 +116,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
+        elif self.path == "/api/trabajos":
+            self._json(TRABAJOS)
         elif self.path == "/api/clips":
             out = []
             for c in almacen.cargar():
@@ -124,6 +167,33 @@ class H(BaseHTTPRequestHandler):
                 pass
 
     def do_POST(self):
+        if self.path in ("/api/procesar", "/api/limpiar", "/api/reemplazar"):
+            datos = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if self.path == "/api/procesar":
+                if not str(datos.get("entrada", "")).strip():
+                    return self._json({"error": "falta entrada"}, 400)
+                return self._json({"trabajo": _lanzar(datos)})
+            if self.path == "/api/reemplazar":
+                from . import proceso
+                cid = datos.get("id", "")
+                tid = cid + "-r"
+                TRABAJOS[tid] = {"estado": "procesando", "entrada": cid, "clips": [], "error": ""}
+
+                def correr():
+                    try:
+                        TRABAJOS[tid].update(estado="listo", clips=proceso.reemplazar(cid) or [])
+                    except Exception as e:
+                        TRABAJOS[tid].update(estado="error", error=str(e)[-500:])
+                threading.Thread(target=correr, daemon=True).start()
+                return self._json({"trabajo": tid})
+            import shutil
+            n = 0
+            for c in almacen.cargar():
+                if c["estado"] in datos.get("estados", ["publicado", "descartado"]):
+                    almacen.borrar(c["id"])
+                    n += 1
+            shutil.rmtree(almacen.raiz() / "tmp", ignore_errors=True)
+            return self._json({"borrados": n})
         m = re.fullmatch(r"/api/clips/([\w-]+)/(estado|gancho)", self.path)
         if not m:
             return self._json({"error": "no existe"}, 404)
