@@ -11,10 +11,19 @@ if (-not (Tiene "py") -and -not (Tiene "python")) {
     winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
     RecargarPath
 }
-if (-not (Tiene "ffmpeg")) {
-    Write-Host "Instalando FFmpeg (con NVENC)..."
-    winget install -e --id Gyan.FFmpeg --accept-source-agreements --accept-package-agreements
-    RecargarPath
+if (-not (Tiene "ffmpeg") -and -not (Test-Path ".\ffmpeg\bin\ffmpeg.exe")) {
+    # copia portátil dentro de la carpeta (no depende de winget ni de permisos de administrador)
+    Write-Host "Descargando FFmpeg portátil (con NVENC)..."
+    $zip = Join-Path $env:TEMP "ffmpeg-recorta.zip"
+    Invoke-WebRequest "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile $zip
+    $tmp = Join-Path $env:TEMP "ffmpeg-recorta"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    Expand-Archive $zip -DestinationPath $tmp
+    $dir = Get-ChildItem $tmp -Directory | Select-Object -First 1
+    if (Test-Path ".\ffmpeg") { Remove-Item ".\ffmpeg" -Recurse -Force }
+    Move-Item $dir.FullName ".\ffmpeg"
+    Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Host "FFmpeg listo en .\ffmpeg\bin"
 }
 
 if (-not (Test-Path ".venv")) {

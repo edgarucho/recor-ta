@@ -28,15 +28,25 @@ def run(cmd, cwd=None, check=True):
     return p
 
 
-def ffmpeg_bin() -> str:
-    b = shutil.which("ffmpeg")
+_LOCAL = Path(__file__).resolve().parent.parent / "ffmpeg" / "bin"
+
+
+def _bin(nombre: str) -> str:
+    exe = nombre + (".exe" if sys.platform == "win32" else "")
+    if (_LOCAL / exe).exists():  # copia portátil que baja instalar.ps1
+        return str(_LOCAL / exe)
+    b = shutil.which(nombre)
     if not b:
-        raise RuntimeError("No encuentro ffmpeg en el PATH. Corre instalar.ps1.")
+        raise RuntimeError(f"No encuentro {nombre}. Corre instalar.ps1.")
     return b
 
 
+def ffmpeg_bin() -> str:
+    return _bin("ffmpeg")
+
+
 def ffprobe_json(path) -> dict:
-    p = run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams",
+    p = run([_bin("ffprobe"),"-v", "error", "-print_format", "json", "-show_streams",
              "-show_format", path])
     return json.loads(p.stdout)
 
