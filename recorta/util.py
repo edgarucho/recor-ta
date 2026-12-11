@@ -1,0 +1,72 @@
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+def log(msg: str) -> None:
+    print(f"[RECOR-TA] {msg}", flush=True)
+
+
+def run(cmd, cwd=None, check=True):
+    log(" ".join(str(c) for c in cmd)[:300])
+    p = subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+    if check and p.returncode != 0:
+        sys.stderr.write(p.stderr[-4000:])
+        raise RuntimeError(f"Falló: {cmd[0]} (código {p.returncode})")
+    return p
+
+
+def ffmpeg_bin() -> str:
+    b = shutil.which("ffmpeg")
+    if not b:
+        raise RuntimeError("No encuentro ffmpeg en el PATH. Corre instalar.ps1.")
+    return b
+
+
+def ffprobe_json(path) -> dict:
+    p = run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams",
+             "-show_format", path])
+    return json.loads(p.stdout)
+
+
+def tiene_nvenc() -> bool:
+    try:
+        p = subprocess.run([ffmpeg_bin(), "-hide_banner", "-encoders"],
+                           capture_output=True, text=True)
+        if "h264_nvenc" not in p.stdout:
+            return False
+        # prueba real: algunos ffmpeg listan nvenc sin GPU disponible
+        t = subprocess.run([ffmpeg_bin(), "-hide_banner", "-f", "lavfi", "-i",
+                            "color=black:s=256x256:d=0.1", "-c:v", "h264_nvenc",
+                            "-f", "null", "-"], capture_output=True, text=True)
+        return t.returncode == 0
+    except Exception:
+        return False
+
+
+def hms(seg: float) -> str:
+    seg = max(0.0, seg)
+    h = int(seg // 3600)
+    m = int(seg % 3600 // 60)
+    s = seg % 60
+    return f"{h:02d}:{m:02d}:{s:06.3f}"
+
+
+def parse_tiempo(txt):
+    """'1:02:03', '62:03', '3723' -> segundos."""
+    if txt is None or txt == "":
+        return None
+    partes = [float(x) for x in str(txt).split(":")]
+    seg = 0.0
+    for p in partes:
+        seg = seg * 60 + p
+    return seg
+
+
+def guardar_json(path: Path, data) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
