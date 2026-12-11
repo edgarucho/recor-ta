@@ -19,6 +19,7 @@ def _dlls_cuda():
 
 
 _dlls_cuda()
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 
 def transcribir(wav: Path, modelo: str = "large-v3", idioma=None):

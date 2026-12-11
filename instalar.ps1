@@ -24,8 +24,10 @@ if (-not (Test-Path ".venv")) {
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-Write-Host "Descargando el modelo de Whisper large-v3 (una sola vez)..."
-& .\.venv\Scripts\python.exe -c "from faster_whisper import WhisperModel; WhisperModel('large-v3', device='cpu', compute_type='int8')"
+Write-Host "Descargando el modelo de Whisper large-v3 (~3 GB, una sola vez)..."
+$env:HF_HUB_DISABLE_XET = "1"   # el descargador xet se cuelga en algunos Windows
+$env:HF_HUB_ENABLE_HF_TRANSFER = "0"
+& .\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; p=snapshot_download('Systran/faster-whisper-large-v3'); print('Modelo listo en', p)"
 
 Write-Host "Configurando el panel para que arranque con Windows..."
 $startup = [Environment]::GetFolderPath("Startup")
